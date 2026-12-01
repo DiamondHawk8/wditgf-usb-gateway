@@ -1,0 +1,41 @@
+{
+  "mqtt_common.py": {
+    "source": "SWEN549_Phase1_MQTT_Clients.zip",
+    "library_file_id": "libfile_5344eaa5354081918ce1a669617c8f2b",
+    "version": "1",
+    "sha256": "589c81a0a8b0582b55e73ed3040f589518a8860956093a4c01f261843fe1619a"
+  },
+  "subscriber.py": {
+    "source": "SWEN549_Phase1_MQTT_Clients.zip",
+    "library_file_id": "libfile_5344eaa5354081918ce1a669617c8f2b",
+    "version": "1",
+    "sha256": "a7328f15e79dcdde2ab3752e02334382091ab3a02ca065ee8d1f7dc44d584d48"
+  },
+  "test_contract.py": {
+    "source": "SWEN549_Phase1_MQTT_Clients.zip",
+    "library_file_id": "libfile_5344eaa5354081918ce1a669617c8f2b",
+    "version": "1",
+    "sha256": "f6917c103aec25c0bb883fe55bef0119f3e6f15fe487e9270d94014e36a9216d"
+  },
+  "TELEMETRY_CONTRACT.md": {
+    "source": "SWEN549_Phase1_MQTT_Clients.zip",
+    "library_file_id": "libfile_5344eaa5354081918ce1a669617c8f2b",
+    "version": "1",
+    "sha256": "af718c91cb89df1195ff254aa22032ababac70244c6cda5d63a1b275d7b4affc"
+  },
+  "monitor_heading.py": {
+    "source": "SWEN549_Phase2_Heading.zip",
+    "library_file_id": "libfile_9f1f0dd1db148191862f8b0c920c38cb",
+    "sha256": "338b13c05b12696001d82ae918aa2388130663cd0a858349dd5b6bacf94aaa92"
+  },
+  "capture_calibration.py": {
+    "source": "SWEN549_Phase2_Heading.zip",
+    "library_file_id": "libfile_9f1f0dd1db148191862f8b0c920c38cb",
+    "sha256": "5c3f424d3fee380e192bdb6f1df874d2bbc526adaf9d49029bff12dba344f66f"
+  },
+  "calibration_example/fit_calibration_stm32.py": {
+    "source": "SWEN549_Phase2_Heading.zip",
+    "library_file_id": "libfile_9f1f0dd1db148191862f8b0c920c38cb",
+    "sha256": "aa0dd726ca2dd67121c5180d8851ac93562c87ecc5a2d741c727ae2d651eabf4"
+  }
+}

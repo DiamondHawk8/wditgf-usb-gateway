@@ -1,0 +1,186 @@
+{
+  "schema": "swen549-offline-calibration-v1",
+  "calibration_id": "667be4bcf21f",
+  "source_file": "mag_sweep.csv",
+  "source_sha256": "667be4bcf21ff4872e925d4b53729eacbfe84e830af78be6795e6d94406d7472",
+  "status": "fitted_unvalidated",
+  "sensor": "LSM303C",
+  "board": "STM32L476G Discovery MB1184 C-02",
+  "board_label": "218490881",
+  "bsp_version": "2.0.7",
+  "units": {
+    "input": "raw signed counts",
+    "output": "unit sphere; not microtesla"
+  },
+  "formula": "corrected = matrix @ (raw - bias)",
+  "bias_counts": [
+    160.91102506974784,
+    -164.9682828713285,
+    -315.26468340862687
+  ],
+  "matrix_per_count": [
+    [
+      0.0012229283480033055,
+      2.449414207681802e-05,
+      1.1772956653637956e-05
+    ],
+    [
+      2.4494142076818063e-05,
+      0.0012585635524763861,
+      -1.051896438798816e-05
+    ],
+    [
+      1.1772956653637909e-05,
+      -1.0518964387988104e-05,
+      0.0012226072007701185
+    ]
+  ],
+  "samples": 615,
+  "duration_s": 179.344,
+  "mean_rate_hz": 3.4388126575189024,
+  "maximum_host_gap_s": 0.39100000000000534,
+  "maximum_pair_skew_ms": 19.0,
+  "sequence_gaps": 0,
+  "octant_counts": [
+    90,
+    138,
+    80,
+    80,
+    69,
+    59,
+    57,
+    42
+  ],
+  "direction_moment_eigenvalues": [
+    0.1684255630673847,
+    0.2974273332316384,
+    0.5341471037009773
+  ],
+  "matrix_condition": 1.0594699329027861,
+  "radial_fit": {
+    "rms_percent": 2.284453716358355,
+    "p95_absolute_percent": 5.173177949489801,
+    "max_absolute_percent": 7.258165778307079
+  },
+  "held_out_contiguous_thirds": [
+    {
+      "first_row": 0,
+      "last_row": 204,
+      "bias_counts": [
+        157.1284733742095,
+        -175.7220419594878,
+        -311.6550105450056
+      ],
+      "rms_percent": 3.090471748359193,
+      "p95_absolute_percent": 5.915270510122942,
+      "max_absolute_percent": 9.602924499798181
+    },
+    {
+      "first_row": 205,
+      "last_row": 409,
+      "bias_counts": [
+        156.51239653487278,
+        -170.176096970686,
+        -315.733528548927
+      ],
+      "rms_percent": 1.8919294571134768,
+      "p95_absolute_percent": 3.496816623937916,
+      "max_absolute_percent": 4.438804987538458
+    },
+    {
+      "first_row": 410,
+      "last_row": 614,
+      "bias_counts": [
+        166.4941467382959,
+        -154.68372510238197,
+        -318.2016646566378
+      ],
+      "rms_percent": 3.4957110016179334,
+      "p95_absolute_percent": 7.123041040408011,
+      "max_absolute_percent": 8.608402087813527
+    }
+  ],
+  "axis_check_near_1g_samples": 514,
+  "best_relative_axis_candidates": [
+    {
+      "permutation": [
+        0,
+        1,
+        2
+      ],
+      "signs": [
+        -1,
+        -1,
+        -1
+      ],
+      "dot_std": 0.024612248010285963,
+      "dot_median": 0.9236421626209989
+    },
+    {
+      "permutation": [
+        0,
+        1,
+        2
+      ],
+      "signs": [
+        1,
+        1,
+        1
+      ],
+      "dot_std": 0.024612248010285963,
+      "dot_median": -0.9236421626209989
+    },
+    {
+      "permutation": [
+        2,
+        1,
+        0
+      ],
+      "signs": [
+        -1,
+        -1,
+        1
+      ],
+      "dot_std": 0.32580968573946106,
+      "dot_median": 0.33766627512628467
+    },
+    {
+      "permutation": [
+        2,
+        1,
+        0
+      ],
+      "signs": [
+        1,
+        1,
+        -1
+      ],
+      "dot_std": 0.32580968573946106,
+      "dot_median": -0.33766627512628467
+    }
+  ],
+  "raw_to_body_flu": [
+    [
+      0,
+      1,
+      0
+    ],
+    [
+      1,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      1
+    ]
+  ],
+  "physical_heading_validation": "pending",
+  "absolute_north_and_global_sign": "not proven by norm-only fitting",
+  "analysis_versions": {
+    "python": "3.12.14",
+    "numpy": "2.3.5",
+    "scipy": "1.17.0"
+  }
+}

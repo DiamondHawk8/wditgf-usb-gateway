@@ -1,0 +1,2 @@
+# Preserve the raw capture bytes hashed by calibration.json.
+calibration_example/mag_sweep.csv -text whitespace=cr-at-eol
