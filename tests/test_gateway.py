@@ -3,6 +3,7 @@ from datetime import datetime, timezone
 import io
 from pathlib import Path
 import sys
+from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 import uuid
@@ -168,6 +169,30 @@ class SerialTests(unittest.TestCase):
         self.now = 3.1
         self.assertIn('USB opened', self.source.poll()[1])
 
+    def test_unplug_reopens_even_when_closing_the_failed_handle_raises(self):
+        self.feed(0, 100, .1)
+        self.assertEqual(self.feed(1, 400, .4)[0].heading, 90)
+        self.port.read = Mock(side_effect=OSError('USB unplugged'))
+        self.port.close = Mock(side_effect=OSError('USB handle was already invalidated'))
+
+        self.now = .5
+        reading, fault = self.source.poll()
+        self.assertIsNone(reading)
+        self.assertIn('USB unavailable', fault)
+        self.assertIsNone(self.source.port)
+
+        self.port = FakePort()
+        self.port.data.extend(line(900, 9000, heading='321.0') + b'\n')
+        self.factory.return_value = self.port
+        self.now = 1.6
+        self.assertIn('USB opened', self.source.poll()[1])
+        self.assertEqual(self.port.flushes, 1)
+        self.assertEqual(self.port.data, b'')
+        self.port.data.extend(b'partial\r\n')
+        self.source.poll()
+        self.assertIsNone(self.feed(0, 100, 1.7)[0])
+        self.assertEqual(self.feed(1, 400, 2.0)[0].heading, 90)
+
 
 class PayloadTests(unittest.TestCase):
     def reading(self, **changes):
@@ -213,14 +238,15 @@ class PayloadTests(unittest.TestCase):
             conn.will_payload = kwargs['will']
             instances.append(conn)
             return conn
-        with patch('mqtt_transport.GatewayConnection', side_effect=factory), \
+        with patch.dict(sys.modules, {'serial': SimpleNamespace(Serial=Mock())}), \
+             patch('mqtt_transport.GatewayConnection', side_effect=factory), \
              patch('usb_gateway.ssl.create_default_context'), \
              patch('usb_gateway.getpass', return_value='test-only'), \
              patch('usb_gateway.Path.is_file', return_value=True), \
              patch('gateway_runtime.time.sleep'), \
              patch('gateway_runtime.run_stream', side_effect=[ConnectionError('test drop'), False]), \
              patch('sys.stdout', new=io.StringIO()):
-            self.assertEqual(main(['--mode', 'static']), 0)
+            self.assertEqual(main([]), 0)
         self.assertEqual(len(instances), 2)
         ids = [x.will_payload['session_id'] for x in instances]
         self.assertNotEqual(ids[0], ids[1])

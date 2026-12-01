@@ -108,9 +108,14 @@ class SerialSource:
         self.last_progress = now
 
     def close(self):
-        if self.port is not None:
-            self.port.close()
-            self.port = None
+        port = self.port
+        self.port = None
+        if port is not None:
+            try:
+                port.close()
+            except OSError:
+                # Windows may already have invalidated the handle on USB removal.
+                pass
 
     def poll(self):
         """Return (Reading or None, fault/transition text or None)."""

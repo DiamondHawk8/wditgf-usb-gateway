@@ -16,8 +16,9 @@ from publisher_auth import AccountApi, AccountError, AccountServiceUnavailable, 
 
 def parser():
     p = argparse.ArgumentParser(description=__doc__)
-    mode = p.add_mutually_exclusive_group(required=True)
-    mode.add_argument('--mode', choices=('managed', 'static'), help='Select API-issued leases or static broker credentials')
+    mode = p.add_mutually_exclusive_group()
+    mode.add_argument('--mode', choices=('managed', 'static'),
+                      help='Select API-issued leases or static broker credentials (default: static)')
     mode.add_argument('--dry-run', action='store_true', help='Print USB telemetry as JSON')
     p.add_argument('--serial-port', '--port', dest='serial_port', default='COM6', help='USB port (default: COM6)')
     p.add_argument('--device-id', default=DEVICE, help=f'Device ID for the MQTT topics (default: {DEVICE})')
@@ -67,6 +68,8 @@ def prompt_password(prompt):
 def main(argv=None):
     p = parser()
     args = p.parse_args(argv)
+    if args.mode is None and not args.dry_run:
+        args.mode = 'static'
     validate_options(p, args)
     try:
         import serial
