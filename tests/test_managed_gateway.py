@@ -11,6 +11,7 @@ import warnings
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from gateway_runtime import run_gateway
 from heading_contract import topics
+from mqtt_common import AuthenticationRejected
 from publisher_auth import AccountError, AccountServiceUnavailable, BrokerCredentials, Expiration
 from usb_gateway import main, prompt_password
 
@@ -65,17 +66,20 @@ class PacedPort:
 
 
 class BrokerSocket:
-    def __init__(self, client_id, will, events, drop):
+    def __init__(self, client_id, will, events, drop, rejection=None):
         self.client_id = client_id
         self.will = will
         self.events = events
         self.drop = drop
+        self.rejection = rejection
         self.connected = False
         self.pumps = 0
         self.messages = []
         self.client = Mock()
 
     def open(self):
+        if self.rejection is not None:
+            raise AuthenticationRejected(SimpleNamespace(value=self.rejection))
         self.connected = True
         self.events.append(('open', self.client_id))
 
@@ -96,7 +100,7 @@ class BrokerSocket:
 
 
 class ManagedGatewayTests(unittest.TestCase):
-    def run_scenario(self, *, seconds=7, drop=False, errors=None):
+    def run_scenario(self, *, seconds=7, drop=False, errors=None, first_rejection=None):
         clock = Clock()
         ports, sockets, calls, events = [], [], [], []
         errors = errors or {}
@@ -122,7 +126,8 @@ class ManagedGatewayTests(unittest.TestCase):
             self.assertEqual(will_topic, STATUS)
             self.assertEqual(will['device_id'], DEVICE)
             self.assertIsNone(will['timestamp'])
-            socket = BrokerSocket(client_id, will, events, drop and not sockets)
+            rejection = first_rejection if not sockets else None
+            socket = BrokerSocket(client_id, will, events, drop and not sockets, rejection)
             sockets.append(socket)
             return socket
 
@@ -185,12 +190,57 @@ class ManagedGatewayTests(unittest.TestCase):
         self.assertGreaterEqual(calls[2] - calls[1], 1)
         self.assertLess(events.index(('close', 'lease-1')), events.index(('open', 'lease-3')))
 
-    def test_network_mode_must_be_selected_and_options_cannot_be_mixed(self):
-        for argv in ([], ['--mode', 'managed'], ['--mode', 'static', '--login', 'owner']):
+    def test_broker_restart_refusal_retries_with_a_fresh_lease(self):
+        result, sockets, calls, events, _ = self.run_scenario(seconds=2.5, first_rejection=136)
+        self.assertEqual(result, 0)
+        self.assertEqual(len(calls), 2)
+        self.assertGreaterEqual(calls[1] - calls[0], 1)
+        self.assertEqual(sockets[0].messages, [])
+        self.assertLess(events.index(('close', 'lease-1')), events.index(('open', 'lease-2')))
+        self.assert_fresh_session(sockets[1])
+
+    def test_mqtt_authorization_denial_ends_managed_publishing(self):
+        result, sockets, calls, _, errors = self.run_scenario(first_rejection=135)
+        self.assertEqual(result, 1)
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(sockets[0].messages, [])
+        self.assertIn('broker rejected the connection', errors)
+
+    def test_api_options_require_explicit_managed_mode_and_cannot_be_mixed(self):
+        for argv in (
+                ['--mode', 'managed'],
+                ['--api-url', 'https://api.example.test/', '--login', 'owner'],
+                ['--mode', 'static', '--login', 'owner'],
+                ['--mode', 'managed', '--api-url', 'https://api.example.test/', '--login', 'owner',
+                 '--host', 'static.example.test'],
+        ):
             with self.subTest(argv=argv), redirect_stderr(io.StringIO()):
                 with self.assertRaises(SystemExit) as failure:
                     main(argv)
                 self.assertEqual(failure.exception.code, 2)
+
+    def test_managed_mode_prompts_for_the_owner_and_requests_a_lease_for_the_selected_device(self):
+        credentials = BrokerCredentials('granted-broker', 8883, 'issued-user', 'issued-password', 'client-1')
+        with patch.dict(sys.modules, {'serial': SimpleNamespace(Serial=Mock())}), \
+             patch('usb_gateway.Path.is_file', return_value=True), \
+             patch('usb_gateway.ssl.create_default_context'), \
+             patch('usb_gateway.getpass', return_value='disposable-owner-password') as prompt, \
+             patch('usb_gateway.AccountApi') as api, \
+             patch('usb_gateway.run_gateway', return_value=0) as run:
+            api.return_value.publisher_session.return_value = credentials
+            self.assertEqual(main([
+                '--mode', 'managed', '--port', 'COM9', '--device-id', DEVICE,
+                '--api-url', 'https://api.example.test:8443/', '--login', 'test-owner', '--cafile', 'test.crt',
+            ]), 0)
+        prompt.assert_called_once_with('Account password: ')
+        api.assert_called_once_with('https://api.example.test:8443/', None)
+        sign_in = api.return_value.sign_in
+        sign_in.assert_called_once_with('test-owner', 'disposable-owner-password')
+        args, acquire_credentials, _, _ = run.call_args.args
+        self.assertEqual(args.serial_port, 'COM9')
+        self.assertEqual(args.cafile, Path('test.crt'))
+        self.assertIs(acquire_credentials(), credentials)
+        api.return_value.publisher_session.assert_called_once_with(sign_in.return_value, DEVICE)
 
     def test_insecure_password_prompt_fallback_is_refused(self):
         def insecure_prompt(_prompt):

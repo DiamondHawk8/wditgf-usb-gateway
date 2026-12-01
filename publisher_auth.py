@@ -48,7 +48,7 @@ class BrokerCredentials:
     port: int
     username: str = field(repr=False)
     password: str = field(repr=False)
-    client_id: str | None = None
+    client_id: str | None = field(default=None, repr=False)
     expiry: Expiration | None = None
     renew_before: float = 0.0
 

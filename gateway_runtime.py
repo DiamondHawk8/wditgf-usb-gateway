@@ -14,6 +14,8 @@ from publisher_auth import AccountError, AccountServiceUnavailable
 
 HEARTBEAT_SECONDS = 10.0
 MAX_RETRY_SECONDS = 10.0
+# MQTT 5 CONNACK codes for unavailable, busy, and connection-rate-limited brokers.
+TEMPORARY_CONNACK_CODES = {136, 137, 159}
 
 
 class ExpiredSample(ValueError):
@@ -188,11 +190,16 @@ def run_gateway(args, acquire_credentials, serial_factory, connection_factory):
         except AccountError as error:
             print(f'ACCOUNT ERROR | {error}', file=sys.stderr)
             return 1
-        except AuthenticationRejected:
-            if credentials is None or not credentials.expired():
+        except AuthenticationRejected as error:
+            if credentials is not None and credentials.expired():
+                print('MQTT LEASE | expired during connection setup, requesting fresh credentials', flush=True)
+            elif (credentials is not None and credentials.expiry is not None and
+                  error.reason.value in TEMPORARY_CONNACK_CODES):
+                print(f'MQTT UNAVAILABLE | broker temporarily refused the connection, retrying in {delay:.0f}s',
+                      flush=True)
+            else:
                 print('CONFIGURATION ERROR | MQTT broker rejected the connection credentials.', file=sys.stderr)
                 return 1
-            print('MQTT LEASE | expired during connection setup, requesting fresh credentials', flush=True)
         except PermissionError:
             print('CONFIGURATION ERROR | MQTT broker denied publication to the device.', file=sys.stderr)
             return 1

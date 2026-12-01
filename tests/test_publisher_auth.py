@@ -72,6 +72,7 @@ class PublisherApiTests(unittest.TestCase):
                          ('broker.example.test', 8883, 'test-client-1', USERNAME, PASSWORD))
         self.assertEqual(credential.renew_before, 30)
         self.assertNotIn(TOKEN, repr(account))
+        self.assertNotIn(credential.client_id, repr(credential))
         self.assertNotIn(USERNAME, repr(credential))
         self.assertNotIn(PASSWORD, repr(credential))
 
