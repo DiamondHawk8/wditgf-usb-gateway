@@ -10,6 +10,7 @@ import uuid
 import warnings
 
 from gateway_runtime import GatewayClockError, run_gateway, run_stream, stop_time
+from heading_alignment import load_offset, reset_offset, set_offset
 from heading_contract import DEVICE, topics
 from publisher_auth import AccountApi, AccountError, AccountServiceUnavailable, BrokerCredentials
 
@@ -20,6 +21,10 @@ def parser():
     mode.add_argument('--mode', choices=('managed', 'static'),
                       help='Select API-issued leases or static broker credentials (default: static)')
     mode.add_argument('--dry-run', action='store_true', help='Print USB telemetry as JSON')
+    mode.add_argument('--set-heading-offset', type=float, metavar='DEGREES',
+                      help='Save a signed alignment for --device-id and exit')
+    mode.add_argument('--show-heading-offset', action='store_true', help='Inspect the alignment and exit')
+    mode.add_argument('--reset-heading-offset', action='store_true', help='Restore zero alignment and exit')
     p.add_argument('--serial-port', '--port', dest='serial_port', default='COM6', help='USB port (default: COM6)')
     p.add_argument('--device-id', default=DEVICE, help=f'Device ID for the MQTT topics (default: {DEVICE})')
     p.add_argument('--cafile', type=Path, default=Path.home() / 'swen549-heading-client' / 'ca.crt',
@@ -68,9 +73,25 @@ def prompt_password(prompt):
 def main(argv=None):
     p = parser()
     args = p.parse_args(argv)
-    if args.mode is None and not args.dry_run:
+    configuring_alignment = (args.set_heading_offset is not None or args.show_heading_offset or args.reset_heading_offset)
+    if args.mode is None and not args.dry_run and not configuring_alignment:
         args.mode = 'static'
     validate_options(p, args)
+    try:
+        if args.set_heading_offset is not None:
+            offset = set_offset(args.device_id, args.set_heading_offset)
+        else:
+            if args.reset_heading_offset:
+                reset_offset(args.device_id)
+            offset = load_offset(args.device_id)
+    except ValueError as error:
+        p.error(str(error))
+    except OSError:
+        p.error('Could not access the local heading alignment settings.')
+    if configuring_alignment:
+        print(f'{args.device_id} heading offset: {offset:+g} degrees')
+        return 0
+
     try:
         import serial
         if not args.dry_run:
@@ -80,7 +101,7 @@ def main(argv=None):
 
     try:
         if args.dry_run:
-            run_stream(args, None, str(uuid.uuid4()), serial.Serial, stop_time(args.seconds))
+            run_stream(args, None, str(uuid.uuid4()), serial.Serial, stop_time(args.seconds), heading_offset=offset)
             return 0
 
         if not args.cafile.is_file():
@@ -104,7 +125,7 @@ def main(argv=None):
             def acquire_credentials():
                 return static_credentials
 
-        return run_gateway(args, acquire_credentials, serial.Serial, GatewayConnection)
+        return run_gateway(args, acquire_credentials, serial.Serial, GatewayConnection, heading_offset=offset)
     except KeyboardInterrupt:
         return 0
     except AccountServiceUnavailable as error:

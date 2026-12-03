@@ -8,6 +8,7 @@ import time
 import uuid
 
 from head_stream import SerialSource
+from heading_alignment import align_heading
 from heading_contract import DEVICE, STALE_SECONDS, presence, stamp, topics
 from publisher_auth import AccountError, AccountServiceUnavailable
 
@@ -26,7 +27,7 @@ class GatewayClockError(RuntimeError):
     pass
 
 
-def telemetry(session, seq, reading=None, now=None, monotonic_now=None, *, device_id=DEVICE):
+def telemetry(session, seq, reading=None, now=None, monotonic_now=None, *, device_id=DEVICE, heading_offset=0.0):
     """Timestamp a reading using the estimated acquisition time at the board."""
     when = now or datetime.now(timezone.utc)
     status, heading = 'sensor_error', None
@@ -37,6 +38,8 @@ def telemetry(session, seq, reading=None, now=None, monotonic_now=None, *, devic
             raise ExpiredSample('Sample expired before publication.')
         when -= timedelta(seconds=age)
         status, heading = reading.status, reading.heading
+        if status == 'ok' and heading is not None:
+            heading = align_heading(heading, heading_offset)
     return dict(schema_version=1, device_id=device_id, session_id=session, seq=seq,
                 measured_at=stamp(when), heading_deg=heading,
                 heading_reference='magnetic', source='usb_gateway', status=status)
@@ -45,10 +48,11 @@ def telemetry(session, seq, reading=None, now=None, monotonic_now=None, *, devic
 class Publisher:
     """Sequence numbers and timestamps belong to one MQTT connection."""
 
-    def __init__(self, session, connection=None, *, device_id=DEVICE):
+    def __init__(self, session, connection=None, *, device_id=DEVICE, heading_offset=0.0):
         self.session = session
         self.connection = connection
         self.device_id = device_id
+        self.heading_offset = heading_offset
         self.topic = topics(device_id)[0]
         self.seq = 0
         self.unavailable = False
@@ -58,7 +62,8 @@ class Publisher:
         if reading is None and self.unavailable:
             return
         try:
-            payload = telemetry(self.session, self.seq, reading, device_id=self.device_id)
+            payload = telemetry(self.session, self.seq, reading,
+                                device_id=self.device_id, heading_offset=self.heading_offset)
         except ExpiredSample:
             return
         if payload['measured_at'] < self.last_stamp:
@@ -74,7 +79,8 @@ class Publisher:
             if reading is None:
                 print(f'UNAVAILABLE | {reason}', flush=True)
             else:
-                heading = '--' if reading.heading is None else f'{reading.heading:.2f}'
+                published_heading = payload['heading_deg']
+                heading = '--' if published_heading is None else f'{published_heading:.2f}'
                 print(f'PUBLISHED | heading={heading} | status={reading.status} '
                       f'| diagnostic={reading.diagnostic} | mode={reading.mode} '
                       f'| cal={reading.calibration} | board_seq={reading.board_seq} '
@@ -84,12 +90,12 @@ class Publisher:
         self.unavailable = payload['status'] != 'ok'
 
 
-def run_stream(args, connection, session, serial_factory, stop_at, credentials=None):
+def run_stream(args, connection, session, serial_factory, stop_at, credentials=None, *, heading_offset=0.0):
     """Run a stream until its deadline. Return true when the lease needs renewal."""
     # Opening the serial port inside each MQTT session flushes its input and
     # resets the framer and advancing-row check before any heading is published.
     source = SerialSource(args.serial_port, serial_factory, clock=time.monotonic)
-    publisher = Publisher(session, connection, device_id=args.device_id)
+    publisher = Publisher(session, connection, device_id=args.device_id, heading_offset=heading_offset)
     status_topic = topics(args.device_id)[1]
     next_status = time.monotonic()
 
@@ -145,7 +151,7 @@ def _close_connection(connection, credentials, session, device_id, status_topic,
             pass
 
 
-def run_gateway(args, acquire_credentials, serial_factory, connection_factory):
+def run_gateway(args, acquire_credentials, serial_factory, connection_factory, *, heading_offset=0.0):
     from mqtt_common import AuthenticationRejected
 
     status_topic = topics(args.device_id)[1]
@@ -175,7 +181,8 @@ def run_gateway(args, acquire_credentials, serial_factory, connection_factory):
             connection.open()
             print(f'MQTT CONNECTED | verified TLS | source=usb_gateway | session={session}', flush=True)
             delay = 1.0
-            renew = run_stream(args, connection, session, serial_factory, stop_at, credentials)
+            renew = run_stream(args, connection, session, serial_factory, stop_at, credentials,
+                               heading_offset=heading_offset)
             close_reason = 'clean_shutdown'
             if not renew:
                 break
