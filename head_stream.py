@@ -1,9 +1,11 @@
 """Validate advancing STM32 HEAD readings from USB serial."""
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import time
+import uuid
 
 from capture_calibration import LineFramer
 from monitor_heading import parse_head
+from relative_heading import RelativeFrame, matching_relative, parse_relative
 
 UINT32 = 2**32
 SILENCE_SECONDS = 3.0
@@ -24,6 +26,8 @@ class Reading:
     calibration: str
     received_mono: float
     estimated_delay: float
+    relative: RelativeFrame | None = None
+    reference_id: str | None = None
 
 
 class SourceTracker:
@@ -94,6 +98,12 @@ class SerialSource:
         self.last_poll = None
         self.last_progress = self.clock()
         self.last_notice = None
+        self.relative_pending = None
+        self.reference_epoch = str(uuid.uuid4())
+
+    def _clear_relative(self):
+        self.relative_pending = None
+        self.reference_epoch = str(uuid.uuid4())
 
     def _notice(self, text):
         if text == self.last_notice:
@@ -105,6 +115,7 @@ class SerialSource:
         self.port.reset_input_buffer()
         self.framer = LineFramer()  # Discard the first possibly partial line.
         self.tracker.reset()
+        self._clear_relative()
         self.last_progress = now
 
     def close(self):
@@ -155,15 +166,26 @@ class SerialSource:
                 if (line.startswith((b'BOOT,', b'ERROR,')) or
                         (line.startswith(b'INFO,') and b'init=FAIL' in line)):
                     self.tracker.reset()
+                    self._clear_relative()
                     reading = None
                     fault = 'board reset/error: ' + line.decode('ascii', errors='replace')
+                elif line.startswith(b'REL,'):
+                    self.relative_pending = parse_relative(line)
                 elif line.startswith(b'HEAD,'):
                     row = parse_head(line)
+                    relative = self.relative_pending
+                    self.relative_pending = None  # A companion is used at most once.
                     if row is None:
                         self.tracker.reset()
+                        self._clear_relative()
                         reading, fault = None, 'malformed HEAD row'
                     else:
                         reading, problem = self.tracker.accept(row, now)
+                        if reading is not None:
+                            relative = matching_relative(relative, row)
+                            identity = (f'{self.reference_epoch}:{relative.revision}'
+                                        if relative is not None and relative.revision else None)
+                            reading = replace(reading, relative=relative, reference_id=identity)
                         if problem:
                             fault = problem
                             self._flush(now)
@@ -180,6 +202,7 @@ class SerialSource:
         except OSError as exc:
             self.close()
             self.tracker.reset()
+            self._clear_relative()
             self.last_poll = None
             self.next_open = self.clock() + 1.0
             return None, self._notice(f'USB unavailable ({self.port_name}): {exc}')

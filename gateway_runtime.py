@@ -40,9 +40,21 @@ def telemetry(session, seq, reading=None, now=None, monotonic_now=None, *, devic
         status, heading = reading.status, reading.heading
         if status == 'ok' and heading is not None:
             heading = align_heading(heading, heading_offset)
-    return dict(schema_version=1, device_id=device_id, session_id=session, seq=seq,
+    payload = dict(schema_version=1, device_id=device_id, session_id=session, seq=seq,
                 measured_at=stamp(when), heading_deg=heading,
                 heading_reference='magnetic', source='usb_gateway', status=status)
+    if reading is not None and reading.relative is not None:
+        relative = reading.relative
+        reference = (align_heading(relative.reference, heading_offset)
+                     if relative.reference is not None else None)
+        payload['relative'] = dict(
+            heading_deg=((heading - reference) % 360
+                         if status == 'ok' and heading is not None and reference is not None else None),
+            reference_deg=reference,
+            reference_id=reading.reference_id,
+            zero_state=relative.state,
+        )
+    return payload
 
 
 class Publisher:
@@ -85,6 +97,12 @@ class Publisher:
                       f'| diagnostic={reading.diagnostic} | mode={reading.mode} '
                       f'| cal={reading.calibration} | board_seq={reading.board_seq} '
                       f'| seq={self.seq}', flush=True)
+                if 'relative' in payload:
+                    relative = payload['relative']
+                    angle = relative['heading_deg']
+                    shown = '--' if angle is None else f'{angle:.2f}'
+                    print(f'RELATIVE | angle={shown} | zero={relative["zero_state"]} '
+                          f'| reference={relative["reference_id"]}', flush=True)
         self.seq += 1
         self.last_stamp = payload['measured_at']
         self.unavailable = payload['status'] != 'ok'
